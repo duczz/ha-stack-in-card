@@ -718,7 +718,13 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
         <div class="section-label">Cards</div>
 
         <div class="tabs-row">
-          ${this._hasNativeTabs
+          ${this._hasNativeTabs && cards.length === 0
+            ? // An empty <ha-tab-group> throws "tab.closest" on first
+              // visibility in @home-assistant/webawesome 3.14.x (HA frontend
+              // 2026.11/12, fixed upstream in 3.15). The spacer keeps the add
+              // button on the right, where the tab group would push it.
+              html`<div class="tabs"></div>`
+            : this._hasNativeTabs
             ? html`
                 <ha-tab-group class="tabs" @wa-tab-show=${this._onTabShow}>
                   ${cards.map(
