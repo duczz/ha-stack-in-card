@@ -168,12 +168,23 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
   // late instead of never.
   @state() private _cardPickerLoadFailed = false;
   private _pickerWatchStarted = false;
+  private _pickerWatchTimeout: ReturnType<typeof setTimeout> | null = null;
   private _pickerPreloadStarted = false;
 
   connectedCallback(): void {
     super.connectedCallback();
     void this._preloadCardPickerDeps();
     this._watchCardPickerLoad();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    // Drop the pending picker timeout; a reattach starts a fresh watch.
+    if (this._pickerWatchTimeout !== null) {
+      clearTimeout(this._pickerWatchTimeout);
+      this._pickerWatchTimeout = null;
+      this._pickerWatchStarted = false;
+    }
   }
 
   /** Deterministically register <hui-card-picker> (and the other embedded
@@ -204,7 +215,8 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
       settled = true;
       this._cardPickerLoadFailed = false;
     });
-    setTimeout(() => {
+    this._pickerWatchTimeout = setTimeout(() => {
+      this._pickerWatchTimeout = null;
       if (!settled) this._cardPickerLoadFailed = true;
     }, CARD_PICKER_LOAD_TIMEOUT_MS);
   }

@@ -19,12 +19,16 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Keep the write token out of .git/config while npm ci and the
+          # build run third-party code; the gh steps get it via GH_TOKEN.
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: npm ci
@@ -33,8 +37,9 @@ jobs:
         run: npm run build
 
       - name: Extract CHANGELOG section for this tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
           VERSION="${TAG#v}"
           echo "Extracting CHANGELOG section for v$VERSION..."
           awk -v ver="$VERSION" '
@@ -57,8 +62,9 @@ jobs:
       - name: Upload dist as release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" \
+          gh release upload "$TAG" \
             dist/stack-in-card.js \
             --repo "${{ github.repository }}" \
             --clobber
@@ -67,7 +73,8 @@ jobs:
         if: hashFiles('release-body.md') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release edit "${{ github.event.release.tag_name }}" \
+          gh release edit "$TAG" \
             --repo "${{ github.repository }}" \
             --notes-file release-body.md

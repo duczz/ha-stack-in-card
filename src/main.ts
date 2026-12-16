@@ -159,7 +159,12 @@ export default class StackInCard extends LitElement implements LovelaceCard {
         margin: false,
         box_shadow: false,
         border_radius: false,
-        ...(config.keep ?? {}),
+        // Only a mapping counts. Anything else (`keep: true`, a string) is
+        // ignored rather than rejected, so such a config keeps rendering with
+        // the defaults instead of turning into an error card on update.
+        ...(config.keep && typeof config.keep === 'object' && !Array.isArray(config.keep)
+          ? config.keep
+          : {}),
       },
     };
 

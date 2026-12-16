@@ -534,3 +534,22 @@ describe('child-root filter and abandoned passes — gaps the first tests left',
     el.remove();
   });
 });
+
+describe('setConfig — keep that is not a mapping', () => {
+  const defaults = { background: false, margin: false, box_shadow: false, border_radius: false };
+
+  it.each([['a string', 'background'], ['true', true], ['a list', ['background']]])(
+    'ignores keep given as %s and falls back to the defaults',
+    (_label, keep) => {
+      const el = document.createElement('stack-in-card') as any;
+      expect(() => el.setConfig({ type: 'custom:stack-in-card', cards: [], keep })).not.toThrow();
+      expect(el._config.keep).toEqual(defaults);
+    },
+  );
+
+  it('still merges a real mapping', () => {
+    const el = document.createElement('stack-in-card') as any;
+    el.setConfig({ type: 'custom:stack-in-card', cards: [], keep: { background: true } });
+    expect(el._config.keep).toEqual({ ...defaults, background: true });
+  });
+});

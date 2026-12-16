@@ -11,7 +11,8 @@ export function loadCardHelpers(): Promise<any> {
     // Don't cache this rejection: HA may register `loadCardHelpers` a moment
     // after our first call (frontend still booting). Caching the rejection
     // would poison the card until a full page reload. Returning a fresh
-    // rejection each time lets the next setConfig/_createStack retry.
+    // rejection each time means the next call can succeed. Nothing retries
+    // on its own, though: the card stays empty until HA calls setConfig again.
     return Promise.reject(new Error('loadCardHelpers is not available'));
   }
 
