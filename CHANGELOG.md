@@ -1,5 +1,40 @@
 # Changelog
 
+## [2.0.8] — 2026-12-17
+
+### 🐛 Bug Fixes
+
+- **Editor:** No more `TypeError: undefined is not an object (evaluating
+  't.closest')` in the log when you create a stack-in-card or remove its last
+  card ([#1](https://github.com/duczz/ha-stack-in-card/issues/1)). Home
+  Assistant's tab bar (`@home-assistant/webawesome` 3.14, shipped with the
+  current Home Assistant releases) throws when it becomes visible without any
+  tabs, and the editor showed it for an empty stack. The tab bar is now left
+  out until the stack has a card; the add button stays where it was. Home
+  Assistant has fixed this upstream, so the workaround can go once that ships.
+- **Runtime:** A `keep:` option that is not a mapping (for example
+  `keep: background`) is ignored and the defaults apply. Before, a string
+  was split into single characters and silently did nothing useful.
+- **Editor:** Closing the editor within the first seconds no longer leaves a
+  timer behind that later flags the card picker as failed to load.
+
+### ⚠️ Known limits
+
+- An **empty** `vertical-stack` or `horizontal-stack` inside a
+  stack-in-card still logs the same error. It comes from Home Assistant's own
+  stack editor and goes away with the Home Assistant update.
+
+### 🧪 Internal
+
+- Dev dependencies updated, `@rollup/plugin-terser` 0.4 → 1.1. `npm audit`
+  reports 0 vulnerabilities (the shipped bundle had none before either). The
+  bundle is unchanged apart from the fixes above.
+- Workflows: actions pinned to commit SHAs, Node 22, the release job no longer
+  keeps its write token in the checkout while dependencies install and build,
+  and the release tag reaches the scripts through an environment variable.
+  Dependabot now updates the actions too.
+- Tests: 70 → 79.
+
 ## [2.0.7] — 2026-10-06
 
 ### 🐛 Bug Fixes
