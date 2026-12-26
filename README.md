@@ -124,7 +124,7 @@ The card has a built-in visual editor accessible from the HA card picker. Most s
 
 A few things the card does on its own:
 
-- **Height:** the card fills the height it is given: the row count set in a section, the row of a `grid` or `horizontal-stack` with a taller neighbor, or the whole view in a panel view. If the rows in a section are too few, the card grows instead of cutting its content off.
+- **Height:** the card fills the height it is given: the row count set in a section, the row of a `grid` or `horizontal-stack` with a taller neighbor, or the whole view in a panel view. If the rows in a section are too few, the card grows instead of cutting its content off. To set a height yourself, use the stack card's CSS box, for example `ha-card { height: 80px }`. Content that does not fit is cut off.
 - **All children hidden:** when every child is hidden by its `visibility` conditions, the card hides itself too. In the dashboard editor everything stays visible.
 - **A stack-in-card inside another one** loses its own frame, so both look like one card. Its own CSS still applies, except the `--ha-card-*` variables for background, border, radius and shadow; write the property itself instead. Set `keep.border: true` on the inner card to keep the frame (its children then keep their border too):
 
