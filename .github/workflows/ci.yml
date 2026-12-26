@@ -1,8 +1,9 @@
 name: CI
 
-# Typecheck + unit tests — no build on push. dist/stack-in-card.js is built
-# exclusively by the release workflow (release.yml) and distributed as a
-# GitHub release asset.
+# Typecheck, unit tests and a trial build. The build result is thrown away:
+# the dist/stack-in-card.js users get is built by the release workflow
+# (release.yml) and distributed as a GitHub release asset. Building here only
+# makes a broken build show up on push instead of on release day.
 on:
   push:
     branches:
@@ -13,6 +14,9 @@ on:
       - master
       - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -35,3 +39,6 @@ jobs:
         run: npm test
         env:
           CI: true
+
+      - name: Build
+        run: npm run build

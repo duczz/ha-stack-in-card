@@ -1,6 +1,6 @@
 {
   "name": "stack-in-card",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "Stack-in-Card for Home Assistant's Lovelace UI — borderless grouping of cards with a visual editor and custom CSS per card.",
   "main": "dist/stack-in-card.js",
   "type": "module",
@@ -12,8 +12,8 @@
     "build": "rollup -c",
     "dev": "rollup -c --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node scripts/vitest.mjs run",
+    "test:watch": "node scripts/vitest.mjs",
     "format": "prettier --write \"src/**/*.{ts,css}\""
   },
   "repository": {

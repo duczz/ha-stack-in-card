@@ -68,8 +68,12 @@ describe('hui-card-picker preload', () => {
     ed.remove();
   });
 
-  it('skips the preload when hui-card-picker is already registered', async () => {
+  // The picker alone is not enough: see "loads HA's stack editor …" in
+  // editor-child.test.ts.
+  it('skips the preload when picker and stack editor are already registered', async () => {
     vi.useFakeTimers();
+    expect(customElements.get('hui-card-picker')).toBeTruthy();
+    customElements.define('hui-stack-card-editor', class extends HTMLElement {});
     const callsBefore = helpers.createCardElement.mock.calls.length;
 
     const ed = makeEditor();

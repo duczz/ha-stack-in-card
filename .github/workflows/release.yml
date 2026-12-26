@@ -30,6 +30,17 @@ jobs:
         with:
           node-version: 22
 
+      # The card shows package.json's version in the editor and the console.
+      - name: Check that the tag matches package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $VERSION"
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -69,12 +80,21 @@ jobs:
             --repo "${{ github.repository }}" \
             --clobber
 
-      - name: Update release body from CHANGELOG
+      # Only fills in the body when the release was published without one, so a
+      # hand-written text survives. CURRENT_BODY goes through `env` on purpose:
+      # placed in the script itself, backticks or $(…) in the text would run.
+      - name: Update release body from CHANGELOG (only if empty)
         if: hashFiles('release-body.md') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
+          CURRENT_BODY: ${{ github.event.release.body }}
         run: |
+          if [ -n "$(printf '%s' "$CURRENT_BODY" | tr -d '[:space:]')" ]; then
+            echo "Release already has a body, leaving it untouched."
+            exit 0
+          fi
+          echo "Release body is empty, filling it from the CHANGELOG."
           gh release edit "$TAG" \
             --repo "${{ github.repository }}" \
             --notes-file release-body.md

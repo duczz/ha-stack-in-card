@@ -19,6 +19,7 @@ import {
 import styles from './styles';
 import fireEvent from './fireEvent';
 import {
+  cssText,
   deepClone,
   isStackInCardConfig,
   loadCardHelpers,
@@ -36,7 +37,8 @@ import {
 // HA's own clipboard key — used by hui-stack-card-editor (write) and
 // hui-card-picker (read). Writing to this key means HA's native picker
 // will automatically offer our copied/cut card as a paste option at the
-// top of the "Add card" list.
+// top of the "Add card" list. HA caches the value in memory, though, so a
+// running picker only notices a write that goes through HA — see _copyChild.
 const HA_CLIPBOARD_KEY = 'dashboardCardClipboard';
 
 // HA registers <hui-card-picker> only when one of ITS OWN modules that
@@ -58,6 +60,7 @@ const HA_CLIPBOARD_KEY = 'dashboardCardClipboard';
 //     registered after a generous timeout, show a warning banner instead
 //     of a silently empty area.
 const CARD_PICKER_TAG = 'hui-card-picker';
+const HA_STACK_EDITOR_TAG = 'hui-stack-card-editor';
 const CARD_PICKER_LOAD_TIMEOUT_MS = 6000;
 
 declare const process: { env: { BUILD_TIME: string } };
@@ -94,6 +97,7 @@ export const KEEP_FIELDS = [
   { name: 'keep.background', selector: { boolean: {} } },
   { name: 'keep.box_shadow', selector: { boolean: {} } },
   { name: 'keep.border_radius', selector: { boolean: {} } },
+  { name: 'keep.border', selector: { boolean: {} } },
   { name: 'keep.margin', selector: { boolean: {} } },
   { name: 'keep.outer_padding', selector: { boolean: {} } },
 ];
@@ -104,6 +108,7 @@ const LABELS: Record<string, string> = {
   'keep.background': 'Keep background',
   'keep.box_shadow': 'Keep box-shadow',
   'keep.border_radius': 'Keep border-radius',
+  'keep.border': 'Keep border',
   'keep.margin': 'Keep margin between cards',
   'keep.outer_padding': 'Keep outer padding (8px) when margin is kept',
 };
@@ -136,6 +141,11 @@ function deleteNested(obj: any, path: string) {
   delete o[parts[0]];
 }
 
+/** Text for a CSS box: the stored value untouched, '' for anything but text. */
+function cssEditorValue(value: unknown): string {
+  return cssText(value) ? (value as string) : '';
+}
+
 /* -------------------------------------------------------------------------- */
 /*  The editor                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -152,6 +162,9 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
   // Toggles between the YAML config editor and the GUI editor for the child
   // card. HA itself exposes the same toggle in nested editors.
   @state() private _childGuiMode = true;
+  // False while the child has no visual editor or its config is broken: the
+  // toggle is disabled then, as in HA's own editors.
+  @state() private _childGuiModeAvailable = true;
   // When the user clicks "+", we swap the embedded picker into view in place
   // of the child editor.
   @state() private _showPicker = false;
@@ -191,7 +204,14 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
    * HA-internals) by loading HA's own stack-card editor module. See the
    * CARD_PICKER_TAG comment above for why this is necessary. */
   private async _preloadCardPickerDeps(): Promise<void> {
-    if (this._pickerPreloadStarted || customElements.get(CARD_PICKER_TAG)) return;
+    // Both tags: HA's "Add card" dialog brings the picker but not the stack
+    // editor, and _copyChild needs that one.
+    if (
+      this._pickerPreloadStarted ||
+      (customElements.get(CARD_PICKER_TAG) && customElements.get(HA_STACK_EDITOR_TAG))
+    ) {
+      return;
+    }
     this._pickerPreloadStarted = true;
     try {
       const helpers = await loadCardHelpers();
@@ -271,6 +291,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
       'keep.background': !!c.keep?.background,
       'keep.box_shadow': !!c.keep?.box_shadow,
       'keep.border_radius': !!c.keep?.border_radius,
+      'keep.border': !!c.keep?.border,
       'keep.margin': !!c.keep?.margin,
       'keep.outer_padding': c.keep?.outer_padding ?? !!c.keep?.margin,
     };
@@ -285,7 +306,13 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
     if (updated.mode && updated.mode !== 'vertical') copy.mode = updated.mode;
     else delete (copy as any).mode;
 
-    const keepPaths = ['keep.background', 'keep.box_shadow', 'keep.border_radius', 'keep.margin'];
+    const keepPaths = [
+      'keep.background',
+      'keep.box_shadow',
+      'keep.border_radius',
+      'keep.border',
+      'keep.margin',
+    ];
     for (const path of keepPaths) {
       if (updated[path] === true) setNested(copy, path, true);
       else deleteNested(copy, path);
@@ -379,16 +406,28 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
   /* --------------------------- child card actions --------------------------- */
 
   private _selectChild(index: number) {
+    if (index !== this._selectedChild) this._resetChildEditorMode();
     this._selectedChild = index;
+    this._showPicker = false;
+  }
+
+  /** Another card is up: start in the visual editor again, like HA does. */
+  private _resetChildEditorMode() {
+    this._childGuiMode = true;
+    this._childGuiModeAvailable = true;
   }
 
   // Handler for HA's native <ha-tab-group> `wa-tab-show` event. The active
-  // tab's `name` attribute carries the child index as a string.
+  // tab's `name` attribute carries the child index as a string. It also fires
+  // when WE move the active tab; such an event names the card that is already
+  // selected and is ignored. A click on the active tab fires nothing, which is
+  // why the tabs carry a click handler as well.
   private _onTabShow = (ev: CustomEvent) => {
     const name = (ev.detail as any)?.name;
     if (name == null) return;
     const idx = parseInt(name, 10);
-    if (!Number.isNaN(idx)) this._selectedChild = idx;
+    if (Number.isNaN(idx) || idx === this._selectedChild) return;
+    if (idx < (this._config?.cards?.length ?? 0)) this._selectChild(idx);
   };
 
   // True when HA's native tab control is registered in this frontend. We
@@ -441,6 +480,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
     // When the last card is removed, fall back to the picker — same behaviour
     // as the initial add. Otherwise clamp to the nearest remaining index.
     this._selectedChild = cards.length === 0 ? null : Math.min(index, cards.length - 1);
+    this._resetChildEditorMode();
     this._keys.clear();
     this._fireConfigChanged(this._config);
   }
@@ -463,6 +503,20 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
       sessionStorage.setItem(HA_CLIPBOARD_KEY, JSON.stringify(card));
     } catch {
       // sessionStorage might be unavailable (private mode etc.); ignore.
+    }
+    // HA reads that key once and keeps the value in memory, so its own "Add
+    // card" dialog would not offer this card until a reload. Its stack editor
+    // (loaded by _preloadCardPickerDeps) holds the same storage-backed field;
+    // writing through it updates the memory too. `__initialized` is the flag
+    // HA's @storage decorator checks before it accepts a write.
+    try {
+      if (customElements.get(HA_STACK_EDITOR_TAG)) {
+        const haEditor = document.createElement(HA_STACK_EDITOR_TAG) as any;
+        haEditor.__initialized = true;
+        haEditor._clipboard = deepClone(card);
+      }
+    } catch {
+      // Changed HA internals: the raw write above still serves our own picker.
     }
   };
 
@@ -509,6 +563,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
     const cards = [...(this._config.cards ?? []), card];
     this._config = { ...this._config, cards };
     this._selectedChild = cards.length - 1;
+    this._resetChildEditorMode();
     this._keys.clear();
     this._fireConfigChanged(this._config);
     // Defer hiding the picker until after the current Lit update cycle
@@ -535,6 +590,9 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
   private _childCardConfigChanged = (ev: CustomEvent) => {
     if (!this._config || this._selectedChild === null) return;
     ev.stopPropagation();
+    if (ev.detail && 'guiModeAvailable' in ev.detail) {
+      this._childGuiModeAvailable = ev.detail.guiModeAvailable !== false;
+    }
     const newCardConfig = ev.detail?.config as LovelaceCardConfig | undefined;
     if (!newCardConfig) return;
     const idx = this._selectedChild;
@@ -574,6 +632,14 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
   private _toggleChildEditorMode() {
     this._childGuiMode = !this._childGuiMode;
   }
+
+  // Must not bubble on: HA's edit dialog listens for the same event from ITS
+  // card editor and would switch its own GUI/YAML button to the child's state.
+  private _childGuiModeChanged = (ev: CustomEvent) => {
+    ev.stopPropagation();
+    this._childGuiMode = !!ev.detail?.guiMode;
+    this._childGuiModeAvailable = ev.detail?.guiModeAvailable !== false;
+  };
 
   /* ------------------------------- plumbing --------------------------------- */
 
@@ -639,7 +705,9 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
               </ha-alert>
             `
           : nothing}
+        <!-- hide-clipboard: we render the paste entry ourselves, above. -->
         <hui-card-picker
+          hide-clipboard
           .hass=${this.hass}
           .lovelace=${this.lovelace}
           @config-changed=${this._handleCardPicked}
@@ -654,12 +722,12 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
     if (!this.hass || !this._config) return html``;
 
     const data = this._buildFormData();
-    const motherCss = this._config.stack_in_card_styles ?? '';
+    const motherCss = cssEditorValue(this._config.stack_in_card_styles);
     const cards = this._config.cards ?? [];
     const selected = this._selectedChild;
     const selectedCard =
       selected !== null && selected >= 0 && selected < cards.length ? cards[selected] : undefined;
-    const selectedChildCss = selectedCard?.stack_in_card_styles ?? '';
+    const selectedChildCss = cssEditorValue(selectedCard?.stack_in_card_styles);
     // A nested stack-in-card owns the field itself — it is that card's mother
     // CSS, edited in its own editor below. We neither strip it on the way down
     // nor offer a per-child box for it here; two boxes for one field is how
@@ -745,6 +813,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
                         slot="nav"
                         .panel=${i}
                         .active=${i === selected}
+                        @click=${() => this._selectChild(i)}
                       >
                         ${i + 1}
                       </ha-tab-group-tab>
@@ -788,6 +857,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
                       ? this.hass!.localize?.('ui.panel.lovelace.editor.edit_card.show_code_editor') || 'Show code editor'
                       : this.hass!.localize?.('ui.panel.lovelace.editor.edit_card.show_visual_editor') || 'Show visual editor'}
                     .path=${this._childGuiMode ? mdiCodeBraces : mdiListBoxOutline}
+                    .disabled=${!this._childGuiModeAvailable}
                     @click=${this._toggleChildEditorMode}
                   ></ha-icon-button>
 
@@ -856,9 +926,7 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
                       .lovelace=${this.lovelace}
                       .GUImode=${this._childGuiMode}
                       @config-changed=${this._childCardConfigChanged}
-                      @GUImode-changed=${(ev: CustomEvent) => {
-                        this._childGuiMode = !!ev.detail?.guiMode;
-                      }}
+                      @GUImode-changed=${this._childGuiModeChanged}
                     ></hui-card-element-editor>`,
                   )}
                 </div>
@@ -888,30 +956,39 @@ export default class StackInCardEditor extends LitElement implements LovelaceCar
                         card has a shadow DOM.
                       </p>
                       <p class="styles-hint">
-                        To put back a <code>background</code>, <code>box-shadow</code> or
-                        <code>border-radius</code> this card strips, write the property
+                        To put back a <code>background</code>, <code>box-shadow</code>,
+                        <code>border</code> or <code>border-radius</code> this card strips, write the property
                         with <code>!important</code> — the matching
                         <code>--ha-card-*</code> variable is ignored, because the stripped
                         value is set inline. The <em>Keep</em> options above skip the
                         stripping entirely.
                       </p>
                       <div class="styles-editor">
-                        <ha-code-editor
-                          mode="yaml"
-                          autocomplete-entities
-                          autocomplete-icons
-                          .hass=${this.hass}
-                          .value=${selectedChildCss}
-                          @value-changed=${this._selectedChildStyleChanged}
-                        ></ha-code-editor>
+                        <!-- Keyed like the card editor: a reused code editor
+                             keeps its undo history, and Ctrl+Z would bring the
+                             previous card's CSS into this one. -->
+                        ${keyed(
+                          this._getKey(cards, selected!),
+                          html`<ha-code-editor
+                            mode="yaml"
+                            autocomplete-entities
+                            autocomplete-icons
+                            .hass=${this.hass}
+                            .value=${selectedChildCss}
+                            @value-changed=${this._selectedChildStyleChanged}
+                          ></ha-code-editor>`,
+                        )}
                       </div>
                     `}
               `
             : this._renderCardPicker(false)}
 
         <div class="editor-footer">
+          <!-- No slot on the icon: its name differs between HA versions ("icon"
+               before the new ha-button, "start" since), the default slot works
+               in all of them. -->
           <ha-button @click=${this._openLink}>
-            <ha-svg-icon .path=${mdiBookOpenVariant} slot="icon"></ha-svg-icon>
+            <ha-svg-icon class="editor-footer__icon" .path=${mdiBookOpenVariant}></ha-svg-icon>
             Documentation
           </ha-button>
           <span class="editor-footer__version">v${version} · ${BUILD_TIME}</span>

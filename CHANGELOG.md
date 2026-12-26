@@ -1,5 +1,79 @@
 # Changelog
 
+## [2.0.9] — 2026-12-26
+
+### 💥 Breaking Changes
+
+Your YAML keeps working as it is. These four change how existing cards look:
+
+- **Child cards lose their border.** Home Assistant draws a 1px border around
+  every card, and this card left it on although it promises a stack without
+  inner borders. To keep it, set `keep.border: true` (new, also a toggle in the
+  editor). A border you gave a child in its own CSS now needs `!important`,
+  like `background`, `box-shadow` and `border-radius` already did.
+- **A stack-in-card inside another one loses its own frame**, so both look like
+  one card. CSS you wrote for the inner card still applies, except the
+  `--ha-card-*` variables for background, border, radius and shadow: write the
+  property itself (`background: …`) instead. To keep the frame, set
+  `keep.border: true` on the inner card (its children then keep their border
+  too):
+
+  ```yaml
+  type: custom:stack-in-card
+  cards:
+    - type: custom:stack-in-card
+      keep:
+        border: true
+      cards: []
+  ```
+
+- **The card fills the height it is given.** With a row count set in a section,
+  the rest of the reserved space used to stay empty below the card. In a `grid`
+  or `horizontal-stack` next to a taller neighbor, the card now grows to the
+  height of its row, so there can be free space inside the card instead of
+  below it. As the only card of a panel view it fills the whole view.
+- **The card disappears while all its children are hidden** by their
+  `visibility` conditions. A thin empty frame used to remain. In the dashboard
+  editor the card stays visible.
+
+### 🐛 Bug Fixes
+
+- **Runtime:** Children are stripped on a dashboard you open directly. Home
+  Assistant loads its stack cards on demand. If the module arrived after the
+  first style pass, all children kept their radius and background until the
+  next change of view. Measured in Home Assistant 2026.10.4: 6 of 8 stacks on
+  a freshly loaded dashboard. The same applies to a single child card whose
+  module loads late.
+- **Runtime:** Children that appear later inside a nested `horizontal-stack`,
+  `vertical-stack` or `grid` are stripped too, and get the custom CSS of the
+  child they belong to.
+- **Runtime:** A nested `grid` is treated as the stack it is. One card without
+  a shadow root could leave all other cards in the grid framed.
+- **Runtime:** `keep.margin` works on a stack-in-card inside another one.
+- **Runtime:** A `stack_in_card_styles` value that is not text is ignored. It
+  used to stop the styling of the whole stack.
+- **Runtime:** If the inner stack cannot be built, the card says why instead of
+  staying empty.
+- **Editor:** Switching a child card between visual editor and YAML no longer
+  affects the YAML button of the dialog around it. The button is disabled for
+  cards without a visual editor.
+- **Editor:** Choosing a tab closes the card picker, and every card opens in
+  the visual editor again.
+- **Editor:** Undo in the CSS box of a child card can no longer bring back the
+  CSS of another card.
+- **Editor:** A card copied here shows up in Home Assistant's own "Add card"
+  dialog without a reload, and the picker no longer offers it twice.
+- **Editor:** The icon on the Documentation button is visible again.
+
+### 🧪 Internal
+
+- CI builds the card on every push. The release workflow stops if the tag does
+  not match the version in `package.json`, and fills in the release text from
+  this file only when the release has none.
+- `npm audit` is clean again (`parse5`, test tooling only).
+- `npm test` works from a Windows path with a lower-case drive letter.
+- Tests: 79 → 123.
+
 ## [2.0.8] — 2026-12-17
 
 ### 🐛 Bug Fixes

@@ -264,6 +264,11 @@ export default css`
     margin-top: 8px;
   }
 
+  .editor-footer__icon {
+    --mdc-icon-size: 18px;
+    margin-inline-end: 8px;
+    vertical-align: middle;
+  }
   .editor-footer__version {
     font-size: var(--ha-font-size-s, 12px);
     color: var(--disabled-text-color);

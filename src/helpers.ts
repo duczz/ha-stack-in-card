@@ -86,6 +86,25 @@ export function stripStackInCardFields(config: StackChildCardConfig): LovelaceCa
   return copy as LovelaceCardConfig;
 }
 
+/** The CSS of a `stack_in_card_styles` field, or undefined when there is none.
+ * YAML can put anything there; a value that is not text is ignored rather than
+ * thrown on, which used to end the style pass for the whole stack. */
+export function cssText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim() || undefined : undefined;
+}
+
+/** Is this element one of HA's stacks — children in `#root`, each in a
+ * hui-card? `hui-grid-card` extends the same base class but does not carry
+ * "stack" in its name. The suffix also matches third-party stacks. */
+export function isStackElement(el: Element): boolean {
+  return el.tagName === 'HUI-GRID-CARD' || el.tagName.endsWith('-STACK-CARD');
+}
+
+/** A custom element whose class has not been registered yet. */
+export function isUndefinedElement(el: Element): boolean {
+  return el.localName.includes('-') && !customElements.get(el.localName);
+}
+
 /** Walk a DOM subtree visiting every element in both the light DOM and any
  * nested shadow roots. The visitor is called with each element node.
  * Used for both injection ("write a <style> into every shadow root") and

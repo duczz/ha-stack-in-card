@@ -60,15 +60,15 @@ For all new features, bug fixes, and improvements, please check the [CHANGELOG.m
 ### HACS (recommended)
 
 1. Open **HACS** in Home Assistant
-2. Go to **Frontend** → three-dot menu → **Custom repositories**
-3. Add this repository URL, category: **Lovelace**
+2. Open the three-dot menu → **Custom repositories**
+3. Add this repository URL, type: **Dashboard**
 4. Search for **Stack In Card** and install
 5. Reload the browser (hard refresh: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>)
 
 ### Manual
 
 1. Download `stack-in-card.js` from the [latest release][release-url] and place it in `config/www/`.
-2. Add to your Lovelace resources:
+2. Add it to your dashboard resources:
 
 ```yaml
 resources:
@@ -88,13 +88,13 @@ The card has a built-in visual editor accessible from the HA card picker. Most s
 |---|---|
 | **Title** | Optional header text rendered at the top of the stack |
 | **Mode** | `vertical` (default) or `horizontal` layout of the child cards |
-| **Keep options** | Toggle which visual properties of child cards to preserve (background, box-shadow, border-radius, margin between cards, outer padding) |
+| **Keep options** | Toggle which visual properties of child cards to preserve (background, box-shadow, border-radius, border, margin between cards, outer padding) |
 | **Custom CSS — Stack card** | CSS code editor for the outer `<ha-card>` wrapper |
 | **Cards** | Tab strip + add (`+`) button; click `+` to open the embedded card picker |
 | **Per-card actions** | GUI/YAML toggle, move before, move after, copy, cut, delete — same as HA's own stack editor |
 | **Custom CSS — Card N** | CSS code editor for the currently selected child card (scoped to that child only) |
 
-> **Tip:** Cards copied or cut in any HA editor (this card, HA's built-in stack, etc.) appear as a **Paste from clipboard** entry at the top of the picker — they share the same `dashboardCardClipboard` sessionStorage slot.
+> **Tip:** Cards copied or cut in any HA editor (this card, HA's built-in stack, etc.) appear as a **Paste from clipboard** entry at the top of the picker, here and in Home Assistant's own "Add card" dialog. The clipboard lasts until you close the browser tab.
 
 ---
 
@@ -115,11 +115,31 @@ The card has a built-in visual editor accessible from the HA card picker. Most s
 
 | Name            | Type    | Description                                                                                                                                | Default                                       |
 | --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| `background`    | boolean | Keep the background on **all** child cards. To keep it only on specific ones, use `data-keep-background="true"` on that card's `ha-card` element (fast O(1) lookup), or set the CSS variable `--keep-background: 'true'` on that card (backwards-compatible, requires `getComputedStyle`). | `false`                                       |
+| `background`    | boolean | Keep the background on **all** child cards. To keep it only on specific ones, use `data-keep-background="true"` on that card's `ha-card` element (fast O(1) lookup), or set the CSS variable `--keep-background: true` on that card (backwards-compatible, requires `getComputedStyle`). In CSS, write `true` without quotes. | `false`                                       |
 | `box_shadow`    | boolean | Keep the `box-shadow` on **all** child cards.                                                                                              | `false`                                       |
 | `margin`        | boolean | Keep the `margin` between **all** child cards.                                                                                             | `false`                                       |
 | `outer_padding` | boolean | Add `8px` padding around the inner stack when margin is kept.                                                                              | `true` if `margin` is `true`, otherwise `false` |
 | `border_radius` | boolean | Keep the `border-radius` on **all** child cards.                                                                                           | `false`                                       |
+| `border`        | boolean | Keep the border of **all** child cards. On a stack-in-card inside another one it also keeps that card's own frame.                          | `false`                                       |
+
+A few things the card does on its own:
+
+- **Height:** the card fills the height it is given: the row count set in a section, the row of a `grid` or `horizontal-stack` with a taller neighbor, or the whole view in a panel view. If the rows in a section are too few, the card grows instead of cutting its content off.
+- **All children hidden:** when every child is hidden by its `visibility` conditions, the card hides itself too. In the dashboard editor everything stays visible.
+- **A stack-in-card inside another one** loses its own frame, so both look like one card. Its own CSS still applies, except the `--ha-card-*` variables for background, border, radius and shadow; write the property itself instead. Set `keep.border: true` on the inner card to keep the frame (its children then keep their border too):
+
+```yaml
+type: custom:stack-in-card
+cards:
+  - type: tile
+    entity: sun.sun
+  - type: custom:stack-in-card
+    keep:
+      border: true
+    cards:
+      - type: tile
+        entity: sun.sun
+```
 
 ---
 
@@ -178,7 +198,7 @@ Because per-child CSS lives on the child config, it travels with the card across
 
 ### Tips
 
-- **Putting back what the card strips needs `!important`.** `background`, `box-shadow` and `border-radius` are removed from child cards by writing them as inline styles, and an inline style outranks a normal rule. Measured: `border-radius: 12px !important` in a child's CSS box gives 12px, without `!important` it stays 0.
+- **Putting back what the card strips needs `!important`.** `background`, `box-shadow`, `border` and `border-radius` are removed from child cards by writing them as inline styles, and an inline style outranks a normal rule. Measured: `border-radius: 12px !important` in a child's CSS box gives 12px, without `!important` it stays 0.
 
   The matching HA theme variable is no help here either: `--ha-card-border-radius: 12px` does nothing, and not because of this card — measured on a live instance, setting it on the card, on its wrapper, or at theme level all leave the radius untouched. Write the property itself:
 
@@ -191,7 +211,7 @@ Because per-child CSS lives on the child config, it travels with the card across
   If you want the property back on *every* child rather than one, use the `keep` options instead — that skips the stripping altogether and leaves the theme variables working.
 - **The spacing between cards is the exception**: it is set through HA's own `--stack-card-gap`, so no `!important` gymnastics — `ha-card { --stack-card-gap: 2px !important }` in the stack card's CSS box just works, and so does any other value.
 - The visual editor's CSS editors use `mode="yaml"` because HA's `<ha-code-editor>` doesn't ship a CSS mode. Highlighting won't perfectly match CSS, but everything works.
-- Prefer HA's CSS variables (`--primary-color`, `--card-background-color`, etc.) so your stack respects the active theme — with the caveat above for the three stripped properties.
+- Prefer HA's CSS variables (`--primary-color`, `--card-background-color`, etc.) so your stack respects the active theme — with the caveat above for the stripped properties.
 - Copying or cutting a child card in the editor puts its full config — including the `stack_in_card_styles` field — onto Home Assistant's shared clipboard. Pasting it back into another stack-in-card keeps the CSS. Pasting it into a plain dashboard card works too, but some cards with strict config validation may reject the extra `stack_in_card_styles` key; just delete that key if a paste target complains.
 
 #### Keep the background of one specific child
@@ -210,7 +230,7 @@ cards:
         - --keep-background: 'true'
 ```
 
-The `--keep-background` CSS variable is read by the stack itself before deciding whether to strip the child's background. Alternatively, you can set `data-keep-background="true"` directly on the `ha-card` element — this is an O(1) attribute lookup and slightly faster than the CSS-variable path.
+The quotes belong to `button-card`'s YAML list; in a `stack_in_card_styles` box write `--keep-background: true;`. The variable is read by the stack itself before deciding whether to strip the child's background. Alternatively, you can set `data-keep-background="true"` directly on the `ha-card` element — this is an O(1) attribute lookup and slightly faster than the CSS-variable path.
 
 ---
 
@@ -278,7 +298,7 @@ npm run typecheck
 npm test           # vitest (jsdom)
 ```
 
-Build output is a single ES module at `dist/stack-in-card.js` (~48 KB minified).
+Build output is a single ES module at `dist/stack-in-card.js` (~63 KB minified).
 
 ---
 

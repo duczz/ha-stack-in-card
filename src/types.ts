@@ -32,6 +32,9 @@ export interface KeepConfig {
   background?: boolean;
   box_shadow?: boolean;
   border_radius?: boolean;
+  /** Keep the border of the child cards. On a stack-in-card inside another one
+   * it also keeps that card's own frame. */
+  border?: boolean;
   outer_padding?: boolean;
 }
 
